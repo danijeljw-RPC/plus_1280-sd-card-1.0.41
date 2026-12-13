@@ -1,0 +1,12 @@
+{
+  "index": {
+    "bytes": 1249827,
+    "entries": 4404,
+    "path": "library/generations/1.0.41/index.jsonl",
+    "sha256": "03d4bccf1a8951d80fa3517060b437c26bbf982bad0a0e5be9a28d24de403bed"
+  },
+  "mapping_version": "workbook-0113caffc00b",
+  "schema": 1,
+  "version": "1.0.41",
+  "airline_tails": true
+}
