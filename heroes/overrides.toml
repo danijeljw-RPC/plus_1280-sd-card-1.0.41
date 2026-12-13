@@ -1,0 +1,9 @@
+# Which aircraft to show in an airline's hero images, when the automatic choice is wrong.
+# Automatic choice: the type the airline has the most registrations of, then the largest
+# (heavy airliner > airliner > business jet), then alphabetical. The type must be one the
+# airline has plane art for: see dist/assets/airlines/<KEY>/liveries/.
+#
+# [airlines]
+# DAL = "A21N"
+
+[airlines]

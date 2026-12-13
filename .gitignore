@@ -6,3 +6,12 @@ planeslate.db
 
 # macOS
 .DS_Store
+
+# Build output (python -m avanoa_data build)
+dist/
+__pycache__/
+.pytest_cache/
+*.sqlite.tmp
+
+# Python virtual environment
+.venv/
