@@ -31,7 +31,7 @@ python -m pytest -q
 Output in `dist/`:
 
 | Path | What |
-|---|---|
+| --- | --- |
 | `avanoa.sqlite` | ready-to-use SQLite database, built by running the SQL below |
 | `sql/schema.sqlite.sql`, `sql/data.sqlite.sql` | the same data as SQL for SQLite |
 | `sql/schema.postgres.sql`, `sql/data.postgres.sql` | ... and for PostgreSQL: `psql -v ON_ERROR_STOP=1 -f schema.postgres.sql -f data.postgres.sql` |
@@ -45,7 +45,7 @@ fails the build instead of producing bad data. The same input always produces th
 ## What is in the database
 
 | Table | Rows | Notes |
-|---|---:|---|
+| --- |---:| --- |
 | `airlines` | 6,695 | ICAO/IATA codes, callsign, country, military/corporate flags, EN/DE descriptions, Wikipedia links. `key` is the ICAO code, or `named:<uuid>` for operators without one. |
 | `airline_iata_codes` | 772 | IATA codes are reused, so one code can belong to several airlines |
 | `alliances`, `alliance_members` | 5, 71 | oneworld, SkyTeam, SkyTeam Cargo, Star Alliance, Vanilla Alliance |
