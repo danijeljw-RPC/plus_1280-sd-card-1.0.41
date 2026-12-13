@@ -79,8 +79,8 @@ jobs:
       - name: Install
         run: pip install -r requirements.txt
 
-      - name: Full build (SQL, SQLite, images, heroes)
-        run: python -m avanoa_data build
+      - name: Full build (SQL, SQLite, images, heroes with and without logos)
+        run: python -m avanoa_data build --hero-logos
 
       - name: Package
         run: |

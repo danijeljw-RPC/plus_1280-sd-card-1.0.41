@@ -43,7 +43,8 @@ def cmd_build(args):
             dataset.warn("hero_override", problem)
         log(f"rendering heroes for {len(jobs)} airlines")
         started = time.monotonic()
-        hero_assets, rows = heroes.render(jobs, Path(args.backgrounds), out / "assets", args.jobs)
+        hero_assets, rows = heroes.render(jobs, Path(args.backgrounds), out / "assets", args.jobs,
+                                          logos=args.hero_logos)
         for asset in hero_assets:
             dataset.add_asset(asset)
         for row in rows:
@@ -91,13 +92,17 @@ def cmd_heroes(args):
     if args.limit:
         jobs = jobs[:args.limit]
     out = Path(args.out).resolve()
-    heroes.render(jobs, Path(args.backgrounds), out, args.jobs)
+    heroes.render(jobs, Path(args.backgrounds), out, args.jobs, logos=args.hero_logos)
     for job in jobs:
         log(f"  {job.airline_key:<10} {job.aircraft_type}")
     log(f"rendered {len(jobs)} airlines into {out}")
     if args.contact_sheet:
         sheet = heroes.contact_sheet(out, [job.airline_key for job in jobs], out / "contact-sheet.png")
         log(f"contact sheet: {sheet}")
+        if args.hero_logos:
+            sheet = heroes.contact_sheet(out, [job.airline_key for job in jobs], out / "contact-sheet-logo.png",
+                                         logo=True)
+            log(f"contact sheet: {sheet}")
     return 0
 
 
@@ -147,6 +152,8 @@ def main(argv=None):
         p.add_argument("--overrides", default=str(REPO / "heroes" / "overrides.toml"))
         p.add_argument("--airline", action="append", metavar="KEY", help="only this airline (repeatable)")
         p.add_argument("--jobs", type=int, default=None, help="worker processes (default: all cores)")
+        p.add_argument("--hero-logos", action="store_true",
+                       help="also render each hero with the airline's logo in the top right-hand corner")
 
     p = sub.add_parser("build", help="write SQL, the SQLite database, images and the manifest")
     p.add_argument("--out", default=str(REPO / "dist"))

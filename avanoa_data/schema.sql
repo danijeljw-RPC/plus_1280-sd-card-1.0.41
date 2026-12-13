@@ -181,9 +181,9 @@ CREATE INDEX places_country ON places (country_code);
 CREATE TABLE airline_assets (
     asset_path    TEXT PRIMARY KEY REFERENCES assets (path),
     airline_key   TEXT NOT NULL REFERENCES airlines (key),
-    role          TEXT NOT NULL,            -- logo | tail | livery | hero
+    role          TEXT NOT NULL,            -- logo | tail | livery | hero | hero_logo
     aircraft_type TEXT REFERENCES aircraft_types (icao), -- livery and hero: the aircraft shown
-    variant       TEXT                      -- hero: morning | day | afternoon | night
+    variant       TEXT                      -- hero, hero_logo: morning | day | afternoon | night
 );
 CREATE INDEX airline_assets_airline ON airline_assets (airline_key, role);
 

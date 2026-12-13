@@ -74,7 +74,7 @@ def test_every_library_image_is_used_or_reported(dataset, card):
     special = [r for r in card.library_rows if r.get("asset_type") == "registration_livery"]
     # Some special liveries are listed twice (E75L and E75S share one picture), so check each has its file.
     assert all(f"liveries/special/{model.slug(r['source_filename'])}.png" in dataset.assets for r in special)
-    linked = (len([r for r in dataset.tables["airline_assets"] if r["role"] != "hero"])
+    linked = (len([r for r in dataset.tables["airline_assets"] if r["role"] not in ("hero", "hero_logo")])
               + len(dataset.tables["aircraft_type_assets"]) + len(special))
     skipped = len([r for r in dataset.report if r["kind"].startswith("library_")])
     assert linked + skipped == len(card.library_rows)

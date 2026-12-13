@@ -27,6 +27,7 @@ In a new terminal, run `source .venv/bin/activate` again (the prompt then starts
 ```sh
 python -m avanoa_data build                          # everything (about 1.5 minutes; the heroes take most of it)
 python -m avanoa_data build --no-heroes --no-assets  # SQL and SQLite only (seconds)
+python -m avanoa_data build --hero-logos             # also the heroes with the airline logo top right
 python -m avanoa_data verify                         # check the card files against their sha256 only
 python -m avanoa_data sources                        # list the versions in source/ and which one is used
 python -m pytest -q
@@ -114,7 +115,7 @@ Row counts are for card 1.0.41.
 | `places` | 235,684 | cities and towns with coordinates and time zone |
 | `countries` | 251 | ISO code and name |
 | `assets` | ~10k | one row per image file: path, sha256, type, size |
-| `airline_assets` | | logo, tail fin, liveries per aircraft type, and heroes (`role`, `aircraft_type`, `variant`) |
+| `airline_assets` | | logo, tail fin, liveries per aircraft type, and heroes (`role`, `aircraft_type`, `variant`); `role` is `hero_logo` for heroes with the logo drawn in |
 | `aircraft_type_assets`, `registration_assets`, `airport_assets` | | generic liveries, special liveries, airport logos and maps |
 | `dataset_release` | | source versions and hashes this build came from |
 
@@ -136,6 +137,13 @@ For each of the 663 airlines with usable plane art there is one hero per time of
 `airlines/<KEY>/hero-<variant>.webp` (1600×900) and `hero-<variant>-800.webp` (800×450).
 Only the plane and the sky are drawn. The top and bottom quarter are left clear, for the app to
 put the logo, airline name, flight status and route on top.
+
+With `--hero-logos` (on `build` or `heroes`), each airline that has a logo also gets a second set
+with the logo drawn in the top right-hand corner on a light plate: `hero-<variant>-logo.webp` and
+`hero-<variant>-logo-800.webp`, listed in `airline_assets` with `role = 'hero_logo'`. The plain
+heroes are still written. The logos on the card are only about 150 px wide, so on the 1600 px
+heroes they are scaled up about 2× and look a little soft; the 800 px ones are close to 1:1.
+`heroes --hero-logos --contact-sheet` also writes `contact-sheet-logo.png`.
 
 The aircraft shown is picked automatically. Passenger art is preferred over freighters, then the
 type the airline has the most registrations of, then the largest type. To change it, add the

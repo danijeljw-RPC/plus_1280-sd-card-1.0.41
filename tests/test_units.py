@@ -48,3 +48,21 @@ def test_compose_keeps_size_and_places_plane_in_the_middle():
     assert out.getpixel((800, 450))[0] > 200  # plane in the centre
     assert out.getpixel((800, 60)) == (0, 0, 255)  # top band left clear for the app
     assert out.getpixel((800, 860)) == (0, 0, 255)  # bottom band too
+
+
+def test_add_logo_goes_in_the_top_right_and_leaves_the_rest_alone():
+    from PIL import Image
+    hero = Image.new("RGB", (1600, 900), (0, 0, 255))
+    logo = Image.new("RGBA", (150, 40), (0, 0, 0, 0))
+    logo.paste(Image.new("RGBA", (140, 30), (255, 0, 0, 255)), (5, 5))
+    out = heroes.add_logo(hero, logo)
+    assert out.size == (1600, 900) and out.mode == "RGB"
+    margin = round(1600 * heroes.LOGO_MARGIN)
+    logo_h = round(900 * heroes.LOGO_MAX_HEIGHT)
+    pad = round(logo_h * heroes.LOGO_PADDING)
+    centre = (1600 - margin - pad - 10, margin + pad + logo_h // 2)
+    assert out.getpixel(centre)[0] > 200 and out.getpixel(centre)[2] < 60  # the logo
+    assert out.getpixel((1600 - margin - 3, centre[1]))[1] > 150  # the light plate around it
+    assert out.getpixel((40, 40)) == (0, 0, 255)  # top left untouched
+    assert out.getpixel((800, 450)) == (0, 0, 255)  # middle untouched
+    assert out.getpixel((1600 - margin // 2, margin + 5)) == (0, 0, 255)  # margin kept clear

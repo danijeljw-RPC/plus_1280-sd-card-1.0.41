@@ -1,7 +1,9 @@
 """Render airline hero images: the airline's plane over each of the four cloud backgrounds.
 
-Only the plane and the sky are drawn. The apps put the logo, name, status and route on top,
-so the top and bottom bands of the image are left calm for them.
+By default only the plane and the sky are drawn. The apps put the logo, name, status and route
+on top, so the top and bottom bands of the image are left calm for them. With logos=True each
+airline that has a logo also gets a second set, hero-<variant>-logo[-800].webp, with its logo in
+the top right-hand corner on a light plate (so dark logos still read on the night sky).
 
 The plane art is a flat side view about 640 px wide, so 1600 px is about as wide as a hero
 can go before the plane looks soft.
@@ -29,6 +31,11 @@ PLANE_WIDTH = 0.80      # plane width as a share of the image width
 PLANE_MAX_HEIGHT = 0.36 # ... unless that would make it taller than this share of the height
 PLANE_CENTRE_Y = 0.50   # vertical centre of the plane; the top and bottom ~25% stay clear for the app
 WEBP_QUALITY = 88
+LOGO_MAX_WIDTH = 0.20   # logo box, as a share of the image width ...
+LOGO_MAX_HEIGHT = 0.08  # ... and height; the logo is scaled to fit inside it
+LOGO_MARGIN = 0.035     # gap from the top and right edges, as a share of the image width
+LOGO_PADDING = 0.45     # plate padding around the logo, as a share of the logo's height
+LOGO_PLATE = (255, 255, 255, 218)
 
 # Light grading so the plane sits in each scene: (red, green, blue) multipliers, then brightness.
 GRADES = {
@@ -57,6 +64,7 @@ class HeroJob:
     aircraft_type: str
     livery: Path          # source PNG of the livery
     livery_sha256: str
+    logo: Path | None = None  # source PNG of the airline's logo, if it has one
 
 
 def load_overrides(path):
@@ -72,10 +80,12 @@ def choose(dataset, overrides=None, only=None):
     overrides = overrides or {}
     symbols = {row["icao"]: row["radar_symbol"] for row in dataset.tables["aircraft_types"]}
     registered = Counter((row["airline_key"], row["aircraft_type"]) for row in dataset.tables["registrations"])
-    liveries = {}
+    liveries, logos = {}, {}
     for row in dataset.tables["airline_assets"]:
         if row["role"] == "livery" and row["aircraft_type"]:
             liveries.setdefault(row["airline_key"], {})[row["aircraft_type"]] = dataset.assets[row["asset_path"]]
+        elif row["role"] == "logo":
+            logos[row["airline_key"]] = dataset.assets[row["asset_path"]].source
 
     jobs, problems = [], []
     for airline_key in sorted(liveries):
@@ -93,7 +103,7 @@ def choose(dataset, overrides=None, only=None):
             _neg(t),
         ))
         asset = types[aircraft_type]
-        jobs.append(HeroJob(airline_key, aircraft_type, asset.source, asset.sha256))
+        jobs.append(HeroJob(airline_key, aircraft_type, asset.source, asset.sha256, logos.get(airline_key)))
     return jobs, problems
 
 
@@ -168,45 +178,79 @@ def compose(background, livery, variant):
     return canvas
 
 
-def _render(job, out_dir):
-    """Render one airline's heroes; returns [(relative path, variant, sha256, bytes, w, h)]."""
+def add_logo(hero, logo):
+    """Put a logo (RGBA) on a light rounded plate in the hero's top right-hand corner; returns a new RGB image."""
+    from PIL import Image, ImageDraw
+    canvas = hero.convert("RGBA")
+    width, height = canvas.size
+    logo = logo.crop(logo.getchannel("A").getbbox() or (0, 0, logo.width, logo.height))
+    scale = min(width * LOGO_MAX_WIDTH / logo.width, height * LOGO_MAX_HEIGHT / logo.height)
+    logo = logo.resize((max(1, round(logo.width * scale)), max(1, round(logo.height * scale))), Image.LANCZOS)
+    pad = round(logo.height * LOGO_PADDING)
+    margin = round(width * LOGO_MARGIN)
+    right, top = width - margin, margin
+    plate_box = (right - logo.width - pad * 2, top, right, top + logo.height + pad * 2)
+    plate = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    ImageDraw.Draw(plate).rounded_rectangle(plate_box, radius=round(pad * 1.2), fill=LOGO_PLATE)
+    canvas = Image.alpha_composite(canvas, plate)
+    canvas.alpha_composite(logo, (plate_box[0] + pad, top + pad))
+    return canvas.convert("RGB")
+
+
+def _save(image, out_dir, relative):
+    buffer = io.BytesIO()
+    image.save(buffer, "WEBP", quality=WEBP_QUALITY, method=6)
+    data = buffer.getvalue()
+    target = Path(out_dir) / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    return relative, sha256_hex(data), len(data)
+
+
+def _render(job, out_dir, logos=False):
+    """Render one airline's heroes; returns [(relative path, role, variant, sha256, bytes, w, h)]."""
     from PIL import Image
     results = []
     with Image.open(job.livery) as image:
         livery = image.convert("RGBA")
+    logo = None
+    if logos and job.logo:
+        with Image.open(job.logo) as image:
+            logo = image.convert("RGBA")
     folder = f"airlines/{path_key(job.airline_key)}"
     for variant in VARIANTS:
         for suffix, size in SIZES.items():
             image = compose(_BACKGROUNDS[variant][suffix], livery, variant)
-            buffer = io.BytesIO()
-            image.save(buffer, "WEBP", quality=WEBP_QUALITY, method=6)
-            data = buffer.getvalue()
-            relative = f"{folder}/hero-{variant}{suffix}.webp"
-            target = Path(out_dir) / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
-            results.append((relative, variant, sha256_hex(data), len(data), *size))
+            relative, digest, length = _save(image, out_dir, f"{folder}/hero-{variant}{suffix}.webp")
+            results.append((relative, "hero", variant, digest, length, *size))
+            if logo is not None:
+                relative, digest, length = _save(add_logo(image, logo), out_dir,
+                                                 f"{folder}/hero-{variant}-logo{suffix}.webp")
+                results.append((relative, "hero_logo", variant, digest, length, *size))
     return job, results
 
 
-def render(jobs, backgrounds_dir, out_dir, workers=None):
-    """Render every job into out_dir; returns (assets, airline_asset_rows)."""
+def render(jobs, backgrounds_dir, out_dir, workers=None, logos=False):
+    """Render every job into out_dir; returns (assets, airline_asset_rows).
+
+    With logos=True, airlines that have a logo also get the hero_logo set (logo in the top right).
+    """
     assets, rows = [], []
     with ProcessPoolExecutor(max_workers=workers, initializer=_init_worker,
                              initargs=(str(backgrounds_dir),)) as pool:
-        futures = [pool.submit(_render, job, str(out_dir)) for job in jobs]
+        futures = [pool.submit(_render, job, str(out_dir), logos) for job in jobs]
         for future in futures:
             job, results = future.result()
-            for relative, variant, digest, size, width, height in results:
+            for relative, role, variant, digest, size, width, height in results:
                 assets.append(Asset(path=relative, sha256=digest, mime="image/webp", width=width,
                                     height=height, bytes=size, source=Path(out_dir) / relative))
-                rows.append({"asset_path": relative, "airline_key": job.airline_key, "role": "hero",
+                rows.append({"asset_path": relative, "airline_key": job.airline_key, "role": role,
                              "aircraft_type": job.aircraft_type, "variant": variant})
     return assets, rows
 
 
-def contact_sheet(out_dir, airline_keys, target, columns=4):
-    """One PNG grid: a row per airline, a column per time of day, using the 800 px heroes."""
+def contact_sheet(out_dir, airline_keys, target, columns=4, logo=False):
+    """One PNG grid: a row per airline, a column per time of day, using the 800 px heroes (logo=True: the logo set)."""
     from PIL import Image, ImageDraw
     cell_w, cell_h = SIZES["-800"]
     label_h = 28
@@ -216,7 +260,7 @@ def contact_sheet(out_dir, airline_keys, target, columns=4):
         top = row * (cell_h + label_h)
         draw.text((8, top + 7), key, fill=(230, 230, 230))
         for column, variant in enumerate(list(VARIANTS)[:columns]):
-            path = Path(out_dir) / f"airlines/{path_key(key)}/hero-{variant}-800.webp"
+            path = Path(out_dir) / f"airlines/{path_key(key)}/hero-{variant}{'-logo' if logo else ''}-800.webp"
             if path.is_file():
                 with Image.open(path) as image:
                     sheet.paste(image.convert("RGB"), (column * cell_w, top + label_h))
