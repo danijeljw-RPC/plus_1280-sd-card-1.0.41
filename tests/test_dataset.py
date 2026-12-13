@@ -1,6 +1,12 @@
 """Checks on the built dataset. Builds the SQL and SQLite database once per test run (no images).
 
-Set AVANOA_DIST to a folder holding a finished build (sql/ and avanoa.sqlite) to test that instead.
+Uses the highest card version in source/, like the build does; set AVANOA_CARD to test another
+card folder. Set AVANOA_DIST to a folder holding a finished build (sql/ and avanoa.sqlite) to test
+that instead of building.
+
+Counts are checked against the card's own manifests, so they hold for any card version. The spot
+checks (Delta, LAX, A321neo) are real-world facts: if a new card changes them, check the new value
+is right and update the test.
 """
 
 import os
@@ -10,14 +16,14 @@ from pathlib import Path
 import pytest
 
 from avanoa_data import emit, model
-from avanoa_data.card import Card
+from avanoa_data.card import Card, latest_source
 
 REPO = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture(scope="session")
 def card():
-    return Card(REPO)
+    return Card(os.environ.get("AVANOA_CARD") or latest_source(REPO / "source"))
 
 
 @pytest.fixture(scope="session")
@@ -55,11 +61,11 @@ def test_schema_columns_match_model(db):
 def test_row_counts_match_the_card(db, card):
     tables = card.catalog["tables"]
     alliance_rows = tables["airlines"]["entries"] - len(card.airline_rows)
-    assert alliance_rows == 23
+    assert alliance_rows > 0, "the alliance list is no longer hidden in airlines.jsonl"
     assert one(db, "SELECT COUNT(*) FROM airlines")[0] == tables["airlines"]["entries"] - alliance_rows
     assert one(db, "SELECT COUNT(*) FROM aircraft_types")[0] == tables["aircraft"]["entries"]
     assert one(db, "SELECT COUNT(*) FROM registrations")[0] == tables["registrations"]["entries"]
-    assert one(db, "SELECT COUNT(*) FROM airports")[0] == 72684
+    assert one(db, "SELECT COUNT(*) FROM airports")[0] == len(card.airports)
     assert one(db, "SELECT COUNT(*) FROM places")[0] == len(card.place_rows)
     assert one(db, "SELECT COUNT(DISTINCT code) FROM airline_iata_codes")[0] == tables["aliases"]["entries"]
 
@@ -75,10 +81,10 @@ def test_every_library_image_is_used_or_reported(dataset, card):
 
 
 def test_alliances_decode_and_match_the_manifest(card, db):
-    assert card.catalog["alliances"]["sha256"].startswith("da760980")
-    assert one(db, "SELECT COUNT(*) FROM alliances")[0] == 5
-    assert one(db, "SELECT COUNT(*) FROM alliance_members")[0] == 71
-    assert one(db, "SELECT COUNT(*) FROM alliances WHERE logo_path IS NOT NULL")[0] == 4
+    doc = card.alliances  # raises if the joined chunks do not match the manifest's sha256
+    assert one(db, "SELECT COUNT(*) FROM alliances")[0] == len(doc["records"])
+    assert one(db, "SELECT COUNT(*) FROM alliance_members")[0] == len(doc["typed_memberships"])
+    assert one(db, "SELECT name FROM alliances WHERE id = 'skyteam'")[0] == "SkyTeam"
 
 
 def test_foreign_keys_hold(db):

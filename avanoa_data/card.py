@@ -1,4 +1,4 @@
-"""Read the Planeslate SD card copy in this repo, checking every file against its manifest.
+"""Read a Planeslate SD card copy (source/{version}/ in this repo), checking every file against its manifest.
 
 Nothing here interprets the data; it only gets the raw records out of the card's files:
 JSONL tables, the binary airports file, the gzip'd places list, the library image index,
@@ -9,6 +9,7 @@ import base64
 import gzip
 import hashlib
 import json
+import re
 import struct
 from dataclasses import dataclass
 from functools import cached_property
@@ -67,8 +68,33 @@ class AirportRecord:
     doc: dict
 
 
+VERSION_NAME = re.compile(r"\d+(\.\d+)*")
+
+
+def version_key(name):
+    """'1.0.41' -> (1, 0, 41), so 1.0.100 sorts after 1.0.41; None for names that are not versions."""
+    return tuple(int(part) for part in name.split(".")) if VERSION_NAME.fullmatch(name) else None
+
+
+def source_versions(source_dir):
+    """The version folders in source_dir (e.g. source/1.0.41), lowest first."""
+    source_dir = Path(source_dir)
+    found = [p for p in source_dir.iterdir() if p.is_dir() and version_key(p.name)] if source_dir.is_dir() else []
+    return sorted(found, key=lambda p: version_key(p.name))
+
+
+def latest_source(source_dir):
+    """The highest version folder in source_dir."""
+    versions = source_versions(source_dir)
+    check(versions, f"no version folders (like 1.0.41) in {source_dir}")
+    return versions[-1]
+
+
 class Card:
-    """One card generation (e.g. 1.0.41), rooted at the folder that holds catalog/ and library/."""
+    """One card generation (e.g. 1.0.41), rooted at the folder that holds catalog/ and library/.
+
+    When that folder is named like a version (source/1.0.41), both manifests must say the same version.
+    """
 
     def __init__(self, root):
         self.root = Path(root).expanduser().resolve()
@@ -78,6 +104,12 @@ class Card:
               f"catalog/manifest.json: unknown format {self.catalog.get('format')!r}")
         check(self.catalog.get("schema") == 1, "catalog/manifest.json: unknown schema")
         check(self.library.get("schema") == 1, "library/manifest.json: unknown schema")
+        check(self.library.get("version") == self.catalog.get("version"),
+              f"catalog is version {self.catalog.get('version')} but library is {self.library.get('version')}")
+        if version_key(self.root.name):
+            check(self.root.name == self.catalog.get("version"),
+                  f"folder {self.root.name} holds card version {self.catalog.get('version')}: "
+                  f"rename the folder to match")
 
     def _manifest(self, relative):
         path = self.root / relative
