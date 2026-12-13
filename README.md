@@ -60,7 +60,7 @@ and `usb-content.a`/`.b`.
 **1. Try it straight from Downloads first** (optional, changes nothing in the repo):
 
 ```sh
-cd ~/Developer/plus_1280-sd-card-1.0.41
+cd ~/Developer/avanoa-one-reference-dataset
 source .venv/bin/activate
 python -m avanoa_data --card ~/Downloads/plus_1280-sd-card-1.0.42 verify
 python -m avanoa_data --card ~/Downloads/plus_1280-sd-card-1.0.42 build --out /tmp/avanoa-new
@@ -105,7 +105,7 @@ Push a tag such as `git tag v1.0.42 && git push --tags` to publish a release bui
 Row counts are for card 1.0.41.
 
 | Table | Rows | Notes |
-| --- |---:| --- |
+| --- | ---: | --- |
 | `airlines` | 6,695 | ICAO/IATA codes, callsign, country, military/corporate flags, EN/DE descriptions, Wikipedia links. `key` is the ICAO code, or `named:<uuid>` for operators without one. |
 | `airline_iata_codes` | 772 | IATA codes are reused, so one code can belong to several airlines |
 | `alliances`, `alliance_members` | 5, 71 | oneworld, SkyTeam, SkyTeam Cargo, Star Alliance, Vanilla Alliance |
