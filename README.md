@@ -18,6 +18,7 @@ Needs Python 3.12 or newer. One-time setup, from the repo folder:
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
+pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
